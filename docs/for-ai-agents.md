@@ -1,5 +1,13 @@
 # 把安装交给 AI 代理
 
+**最短用法**：把这一句丢给 AI 即可，它会自己去读仓库里的 [AI-INSTALL.md](../AI-INSTALL.md)：
+
+```text
+读取并执行 https://raw.githubusercontent.com/WEINAN-LIN-2000/macos-wifi-autologin/main/AI-INSTALL.md
+```
+
+下面还有几种不同形态的提示词（不想让 AI 碰密码、AI 不能联网、想让 AI 从零实现等），按需取用。
+
 把下面任意一段整段复制，发给你的 AI 助手（Claude Code、Cursor、DSH、ChatGPT 带终端/电脑操作等能执行命令的代理）。
 
 > 前提：代理需要能在这台 Mac 上执行 shell 命令。纯聊天窗口只能给你步骤，不能替你做。

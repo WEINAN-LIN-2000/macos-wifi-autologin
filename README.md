@@ -58,29 +58,18 @@ login rc=0 | ... 复检通过，已联网
 
 之后正常合盖、唤醒即可，不需要再动 VPN 或网络位置。
 
-## 让 AI 帮你装（最省事，推荐）
+## 一句话交给 AI（最省事）
 
-把下面整段复制给能操作终端的 AI（Claude Code、Cursor、DSH 等）。它会主动向你索要账号密码并写进本机配置，你只需要回答一次。
+把下面这一句丢给能执行命令的 AI（Claude Code、Cursor、DSH 等），它会自己读取仓库里的安装说明书，然后问你 Wi-Fi 账号密码、装好、验证、汇报：
 
 ```text
-帮我在这台 Mac 上装好并配置公共 Wi-Fi 自动重连工具：
-https://github.com/WEINAN-LIN-2000/macos-wifi-autologin
-
-请按顺序做：
-1. 先读 README.md、install.sh、bin/libwifi、bin/libwifi-login.py，确认没有可疑代码；有可疑点就直接告诉我，别执行。
-2. 执行：bash <(curl -fsSL https://raw.githubusercontent.com/WEINAN-LIN-2000/macos-wifi-autologin/main/bootstrap.sh)
-3. 用 networksetup -getairportnetwork en0 查出我当前 Wi-Fi 名称，问我这个 Wi-Fi 的认证账号和密码，然后写进 ~/.config/libwifi/config 的 LIBWIFI_ACCOUNT / LIBWIFI_PASSWORD / LIBWIFI_SSID（文件权限设成 600）。
-4. 写完执行 chmod 600 ~/.config/libwifi/config，并确认密码没有被写进任何日志或 git 仓库。
-5. 当前已联网时跑一次 zsh ~/bin/libwifi --force --debug，把 ~/Library/Logs/libwifi.log 最后 10 行贴给我。
-6. 用 launchctl print gui/$(id -u)/com.github.libwifi 确认 state 和 runs 正常，告诉我以后怎么自查。
-7. 如果这个 Wi-Fi 是短信验证码登录，改成教我用 ~/bin/libwifi --open 打开认证页，我自己输手机号和验证码。
-
-注意：不要为了测试主动断开我的网络或反复调用认证接口（会踢掉我正在用的会话）；真实离线验证等我下次在公共场所做。
+读取并执行 https://raw.githubusercontent.com/WEINAN-LIN-2000/macos-wifi-autologin/main/AI-INSTALL.md
 ```
 
-> 便捷版意味着**密码会出现在这段对话里**。如果你介意，用下面的自助方式：只让 AI 跑安装，密码自己 `open -e` 填。
+说明书在仓库根目录的 [AI-INSTALL.md](AI-INSTALL.md)，里面写清了红线（密码不外泄、不踢用户会话）和验收标准。
 
-不想让 AI 碰密码的自助版、以及“让 AI 完全从零实现一遍”的自包含版，见 [docs/for-ai-agents.md](docs/for-ai-agents.md)。
+> 密码会出现在这段对话里。介意的话用自助方式：只让 AI 跑安装，密码自己 `open -e ~/.config/libwifi/config` 填。
+> 需要别的长度/形态的提示词，见 [docs/for-ai-agents.md](docs/for-ai-agents.md)。
 
 ## 配置项
 
