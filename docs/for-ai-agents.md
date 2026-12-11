@@ -66,7 +66,7 @@ https://github.com/WEINAN-LIN-2000/macos-wifi-autologin
 2. 每次先修 DNS：networksetup -setdnsservers "Wi-Fi" Empty，避免网络位置里写死的 223.5.5.5 之类公网 DNS 导致判定「无网络」。
 3. 探测在线：curl --noproxy '*' 请求 http://captive.apple.com/hotspot-detect.html，200 且含 Success 即在线，直接退出。
 4. 离线则走门户：先跟随首跳 302，再解析返回 HTML 里的 <meta http-equiv="refresh" content="1; URL=...">，两跳都跟完才拿到真正的登录页。
-5. 华为 WAC 门户：POST 到 /portalauth/login，form 含 pushPageId/userName/userPass/authType/ssid/uaddress/umac/apmac/armac/accessMac/businessType/acip/agreed=1。关键：ssid 必须原样传页面查询参数里的值（通常是 Base64，如 cmVhZGVy），不要解码，否则返回 errorcode 10203。其它门户退回通用 form 填写兜底。
+5. 华为 WAC 门户：POST 到 /portalauth/login，form 含 pushPageId/userName/userPass/authType/ssid/uaddress/umac/apmac/armac/accessMac/businessType/acip/agreed=1。关键：ssid 必须原样传页面查询参数里的值（通常是 Base64，如 bGlicmFyeQ==），不要解码，否则返回 errorcode 10203。其它门户退回通用 form 填写兜底。
 6. 所有认证请求用 urllib + ProxyHandler({}) 直连内网，绕过系统代理（Clash 的 127.0.0.1:7890 会让认证页打不开）。
 7. 成功只看复检 captive 检测页，不看接口返回码——已在线时重复登录会返回失败码，不能误判。
 8. 失败才重启网卡（off/on），必要时 networksetup -setairportnetwork 显式加入目标 SSID 再登录一次；仍失败每 10 分钟最多一次把认证页推到 Safari 给人兜底。
