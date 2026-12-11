@@ -1,0 +1,25 @@
+# libwifi 配置示例
+#
+# 复制到 ~/.config/libwifi/config 后填写（install.sh 会自动复制）：
+#     mkdir -p ~/.config/libwifi
+#     cp config.example ~/.config/libwifi/config
+#     chmod 600 ~/.config/libwifi/config
+#
+# 这个文件只在本机读写，权限 600，不会被提交到 git。
+
+# 图书馆/校园网认证用的账号（读者证号、学号、手机号等）
+LIBWIFI_ACCOUNT="你的账号"
+
+# 对应的密码
+LIBWIFI_PASSWORD="你的密码"
+
+# 目标 Wi-Fi 名称（SSID）。留空表示不校验，任何网络掉线都会尝试重连+认证。
+# 填上它可以避免在别的公共网络上误触发。
+LIBWIFI_SSID="LibraryWiFi"
+
+# 网络服务名，一般保持默认即可。查看方法：
+#     networksetup -listallnetworkservices
+LIBWIFI_SERVICE="Wi-Fi"
+
+# 网卡名，留空自动探测（通常 en0）
+#LIBWIFI_INTERFACE="en0"

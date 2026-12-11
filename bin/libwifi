@@ -1,0 +1,160 @@
+#!/bin/zsh
+# libwifi —— 睡眠/断网后自动重连公共 Wi-Fi 并完成网页(门户)认证
+#
+# 手动执行:  ~/bin/libwifi [--force] [--debug]
+# 配置文件:  ~/.config/libwifi/config（权限 600）
+emulate -L zsh
+setopt no_nomatch
+
+CONFIG="${LIBWIFI_CONFIG:-$HOME/.config/libwifi/config}"
+ACCOUNT=""
+PASSWORD=""
+SSID=""
+SERVICE="Wi-Fi"
+IFACE=""
+
+load_config() {
+  [[ -r "$CONFIG" ]] || return 0
+  local line k v
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    [[ "$line" == \#* ]] && continue
+    k=${line%%=*}
+    v=${line#*=}
+    v=${v#\"}; v=${v%\"}
+    k=${k//[[:space:]]/}
+    case "$k" in
+      LIBWIFI_ACCOUNT)   ACCOUNT=$v ;;
+      LIBWIFI_PASSWORD)  PASSWORD=$v ;;
+      LIBWIFI_SSID)      SSID=$v ;;
+      LIBWIFI_SERVICE)   SERVICE=$v ;;
+      LIBWIFI_INTERFACE) IFACE=$v ;;
+    esac
+  done < "$CONFIG"
+}
+load_config
+
+if [[ -z "$IFACE" ]]; then
+  IFACE=$(networksetup -listallhardwareports 2>/dev/null |
+    awk '/^Hardware Port: (Wi-Fi|AirPort)/{f=1;next} f&&/^Device:/{print $2;exit}')
+fi
+[[ -z "$IFACE" ]] && IFACE="en0"
+
+BASEDIR="$HOME/Library/Logs"
+LOG="$BASEDIR/libwifi.log"
+BSTAMP="$BASEDIR/.libwifi.browser"
+LOCK="$BASEDIR/.libwifi.lock"
+AUTHURL="$BASEDIR/libwifi-portal/last_auth.txt"
+mkdir -p "$BASEDIR" "$BASEDIR/libwifi-portal"
+
+log() { print -r -- "$(date '+%F %T')  $*" >>"$LOG" }
+force=0; debug=0
+for a in "$@"; do
+  case "$a" in
+    --force) force=1 ;;
+    --debug) debug=1 ;;
+  esac
+done
+
+# ---- 单实例锁，避免定时器重入 ----
+if ! mkdir "$LOCK" 2>/dev/null; then
+  age=$(( $(date +%s) - $(stat -f %m "$LOCK" 2>/dev/null || print 0) ))
+  if (( age < 180 )); then exit 0; fi
+  rmdir "$LOCK" 2>/dev/null
+  mkdir "$LOCK" 2>/dev/null || exit 0
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+
+# ---- DNS：认证前公网 DNS 常不可达，交回 DHCP ----
+cur_dns=$(networksetup -getdnsservers "$SERVICE" 2>/dev/null | tr '\n' ' ')
+if [[ "$cur_dns" == *223.5.5.5* || "$cur_dns" == *8.8.8.8* || "$cur_dns" == *1.1.1.1* ]]; then
+  log "DNS 被写死为 $cur_dns，改为 DHCP"
+  networksetup -setdnsservers "$SERVICE" Empty 2>>"$LOG"
+fi
+
+# ---- 是否已经在线 ----
+probe() {
+  local b
+  b=$(curl --noproxy '*' -s -m 5 http://captive.apple.com/hotspot-detect.html 2>/dev/null)
+  [[ "$b" == *Success* ]]
+}
+
+if probe; then
+  (( force )) && log "在线，无需处理"
+  (( debug )) && print "在线，无需处理"
+  exit 0
+fi
+log "未在线，开始处理"
+
+# ---- 明确连在别的网络上时，不动手（读不到 SSID 就跳过这段判断）----
+raw=$(networksetup -getairportnetwork "$IFACE" 2>/dev/null)
+if [[ -n "$SSID" && "$raw" == "Current Wi-Fi Network: "* ]]; then
+  cur_ssid=${raw#Current Wi-Fi Network: }
+  if [[ "$cur_ssid" != "$SSID" ]]; then
+    log "当前 SSID=$cur_ssid，不是目标网络，跳过"
+    (( debug )) && print "当前 SSID=$cur_ssid，跳过"
+    exit 0
+  fi
+fi
+
+# ---- 先直接试一次网页认证（唤醒后多数情况只需重新认证，不必重连）----
+try_login() {
+  out=$(/usr/bin/python3 "$HOME/bin/libwifi-login.py" 2>&1)
+  rc=$?
+  log "login rc=$rc | $(print -r -- "$out" | tr '\n' ' ' | cut -c1-400)"
+  (( debug )) && print -r -- "$out"
+}
+
+ip=$(ipconfig getifaddr "$IFACE" 2>/dev/null)
+rc=3
+if [[ -n "$ip" ]]; then
+  try_login
+fi
+
+# ---- 认证不成功或无 IP：重启 Wi-Fi，必要时显式加入目标网络后再试 ----
+if (( rc != 0 )); then
+  power=$(networksetup -getairportpower "$IFACE" 2>/dev/null | awk '{print $NF}')
+  if [[ "$power" != "On" ]]; then
+    log "Wi-Fi 处于关闭状态，不擅自打开，退出"
+    exit 0
+  fi
+  log "重连 Wi-Fi（rc=$rc，IP=${ip:-none}）"
+  networksetup -setairportpower "$IFACE" off
+  sleep 2
+  networksetup -setairportpower "$IFACE" on
+  for i in {1..20}; do
+    sleep 1
+    ip=$(ipconfig getifaddr "$IFACE" 2>/dev/null)
+    [[ -n "$ip" ]] && break
+  done
+  if [[ -z "$ip" && -n "$SSID" ]]; then
+    log "重启后仍无 IP，显式加入 $SSID"
+    networksetup -setairportnetwork "$IFACE" "$SSID" 2>>"$LOG"
+    for i in {1..15}; do
+      sleep 1
+      ip=$(ipconfig getifaddr "$IFACE" 2>/dev/null)
+      [[ -n "$ip" ]] && break
+    done
+  fi
+  log "IP = ${ip:-none}"
+  if [[ -n "$ip" ]]; then
+    try_login
+  fi
+fi
+
+# ---- 仍未成功：最多每 10 分钟把认证页推到浏览器一次 ----
+if (( rc != 0 )); then
+  url=$(tail -1 "$AUTHURL" 2>/dev/null)
+  if [[ -n "$url" ]]; then
+    last=0
+    [[ -e "$BSTAMP" ]] && last=$(stat -f %m "$BSTAMP" 2>/dev/null || print 0)
+    if (( $(date +%s) - last > 600 )); then
+      open -a Safari "$url" 2>/dev/null || open "$url"
+      touch "$BSTAMP"
+      log "已打开认证页: $url"
+    fi
+  fi
+fi
+
+probe && log "结束：已恢复联网" || log "结束：仍未在线"
+exit 0

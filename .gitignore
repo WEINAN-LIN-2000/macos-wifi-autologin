@@ -1,0 +1,12 @@
+# 个人配置与运行产物
+config
+*.local
+.DS_Store
+
+# 日志与抓包快照（可能含内网 IP / 账号）
+*.log
+portal/
+
+# 编辑器
+.idea/
+.vscode/
