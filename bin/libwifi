@@ -1,5 +1,5 @@
 #!/bin/zsh
-# libwifi —— 睡眠/断网后自动重连公共 Wi-Fi 并完成网页(门户)认证
+# libwifi —— 睡眠/断网后自动重连公共 Wi-Fi（商场/咖啡店/机场/校园等）并完成网页(门户)认证
 #
 # 手动执行:  ~/bin/libwifi [--force] [--debug]
 # 配置文件:  ~/.config/libwifi/config（权限 600）
@@ -12,6 +12,7 @@ PASSWORD=""
 SSID=""
 SERVICE="Wi-Fi"
 IFACE=""
+CODE_CMD=""
 
 load_config() {
   [[ -r "$CONFIG" ]] || return 0
@@ -29,6 +30,7 @@ load_config() {
       LIBWIFI_SSID)      SSID=$v ;;
       LIBWIFI_SERVICE)   SERVICE=$v ;;
       LIBWIFI_INTERFACE) IFACE=$v ;;
+      LIBWIFI_CODE_CMD)  CODE_CMD=$v ;;
     esac
   done < "$CONFIG"
 }
@@ -48,13 +50,32 @@ AUTHURL="$BASEDIR/libwifi-portal/last_auth.txt"
 mkdir -p "$BASEDIR" "$BASEDIR/libwifi-portal"
 
 log() { print -r -- "$(date '+%F %T')  $*" >>"$LOG" }
-force=0; debug=0
+force=0; debug=0; openportal=0
 for a in "$@"; do
   case "$a" in
     --force) force=1 ;;
     --debug) debug=1 ;;
+    --open)  openportal=1 ;;
   esac
 done
+
+# ---- 只把认证页推到浏览器（短信验证码门户的人工兜底）----
+if (( openportal )); then
+  if curl --noproxy '*' -s -m 5 http://captive.apple.com/hotspot-detect.html 2>/dev/null | grep -q Success; then
+    log "已在线，无需打开认证页"
+    (( debug )) && print "已在线，无需认证"
+    exit 0
+  fi
+  url=$(/usr/bin/python3 "$HOME/bin/libwifi-login.py" --print-portal 2>/dev/null | tail -1)
+  if [[ -n "$url" ]]; then
+    log "打开认证页(手动): $url"
+    (( debug )) && print "认证页: $url"
+    open -a Safari "$url" 2>/dev/null || open "$url"
+    exit 0
+  fi
+  log "未找到认证页，无法打开"
+  exit 3
+fi
 
 # ---- 单实例锁，避免定时器重入 ----
 if ! mkdir "$LOCK" 2>/dev/null; then
@@ -99,6 +120,15 @@ fi
 
 # ---- 先直接试一次网页认证（唤醒后多数情况只需重新认证，不必重连）----
 try_login() {
+  if [[ -n "$CODE_CMD" ]]; then
+    code=$(eval "$CODE_CMD" 2>/dev/null | tr -d '[:space:]')
+    if [[ -n "$code" ]]; then
+      export LIBWIFI_CODE="$code"
+      log "已取得验证码（来自 LIBWIFI_CODE_CMD）"
+    else
+      log "LIBWIFI_CODE_CMD 没有输出验证码"
+    fi
+  fi
   out=$(/usr/bin/python3 "$HOME/bin/libwifi-login.py" 2>&1)
   rc=$?
   log "login rc=$rc | $(print -r -- "$out" | tr '\n' ' ' | cut -c1-400)"

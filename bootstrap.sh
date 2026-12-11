@@ -3,7 +3,7 @@
 # 用法：bash bootstrap.sh [目标目录]
 set -euo pipefail
 
-REPO_URL="${LIBWIFI_REPO_URL:-https://github.com/WEINAN-LIN-2000/library-wifi-autologin.git}"
+REPO_URL="${LIBWIFI_REPO_URL:-https://github.com/WEINAN-LIN-2000/macos-wifi-autologin.git}"
 DEST="${1:-$HOME/.libwifi-src}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then

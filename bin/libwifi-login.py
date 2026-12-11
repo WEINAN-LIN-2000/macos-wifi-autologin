@@ -55,6 +55,17 @@ META_REFRESH = re.compile(
 SUCCESS_PAGE = re.compile(rb"<title>\s*Success\s*</title>", re.I)
 
 DEBUG = "--debug" in sys.argv
+PRINT_PORTAL = "--print-portal" in sys.argv
+
+
+def argv_value(prefix, default=""):
+    for item in sys.argv[1:]:
+        if item.startswith(prefix):
+            return item[len(prefix):]
+    return default
+
+
+CODE = os.environ.get("LIBWIFI_CODE", "") or argv_value("--code=")
 
 
 def log(msg):
@@ -182,7 +193,7 @@ def pick(query, name, default=""):
     return values[0] if values else default
 
 
-def huawei_login(opener, auth_url, account, password):
+def huawei_login(opener, auth_url, account, password, code=""):
     """华为 WAC 门户：POST /portalauth/login，成功时 JSON 里 success=true。
 
     注意：查询参数 ssid 是 Base64 编码的，服务端要求原样传回（不能解码）。
@@ -270,7 +281,7 @@ def guess_field(inputs, hints):
     return None
 
 
-def generic_login(opener, auth_url, html_body, account, password):
+def generic_login(opener, auth_url, html_body, account, password, code=""):
     """兜底：通用表单提交（非华为门户时使用）。"""
     parser = FormParser()
     try:
@@ -299,6 +310,12 @@ def generic_login(opener, auth_url, html_body, account, password):
         elif item["type"] in ("text", "hidden", "email", "tel", "number") and item["value"]:
             data[item["name"]] = item["value"]
 
+    if code:
+        code_field = guess_field(candidate["inputs"],
+                                 ("code", "验证码", "captcha", "sms", "check"))
+        if code_field:
+            data[code_field] = code
+
     action = urllib.parse.urljoin(auth_url, candidate["action"] or auth_url)
     log("通用表单提交 -> %s (%s)" % (action, candidate["method"]))
     if candidate["method"] == "get":
@@ -322,6 +339,20 @@ def save_auth_page(auth_url, body):
 
 
 def main():
+    if PRINT_PORTAL:
+        opener = make_opener()
+        portal, online = discover(opener)
+        if online:
+            log("已在线")
+            return 0
+        if not portal:
+            log("未发现认证页")
+            return 3
+        auth_url, body, status = resolve_auth_page(opener, portal)
+        save_auth_page(auth_url, body)
+        print(auth_url)
+        return 0
+
     config = Config(CONFIG)
     if not config.account or not config.password:
         sys.stderr.write("未配置账号密码，请编辑 %s\n" % CONFIG)
@@ -345,10 +376,10 @@ def main():
     save_auth_page(auth_url, body)
 
     if b'id="username"' in body or "/auth.html" in auth_url:
-        ok, detail = huawei_login(opener, auth_url, config.account, config.password)
+        ok, detail = huawei_login(opener, auth_url, config.account, config.password, CODE)
     else:
         ok, detail = generic_login(opener, auth_url, body,
-                                   config.account, config.password)
+                                   config.account, config.password, CODE)
     log("登录结果: %s | %s" % ("成功" if ok else "失败", detail))
 
     # 以复检是否在线为准：华为门户在已在线时会回 errorcode 10203

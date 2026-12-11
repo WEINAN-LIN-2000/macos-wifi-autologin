@@ -7,15 +7,16 @@
 #
 # 这个文件只在本机读写，权限 600，不会被提交到 git。
 
-# 图书馆/校园网认证用的账号（读者证号、学号、手机号等）
+# 公共 Wi-Fi 认证用的账号（手机号、读者证号、学号、房间号等）
 LIBWIFI_ACCOUNT="你的账号"
 
-# 对应的密码
+# 对应的密码（短信验证码型门户不填密码也行）
 LIBWIFI_PASSWORD="你的密码"
 
-# 目标 Wi-Fi 名称（SSID）。留空表示不校验，任何网络掉线都会尝试重连+认证。
-# 填上它可以避免在别的公共网络上误触发。
-LIBWIFI_SSID="LibraryWiFi"
+# 目标 Wi-Fi 名称（SSID）。
+#   留空 = 不校验：任何网络掉线都会尝试重连 + 认证，适合商场/咖啡店/机场到处跑的人。
+#   填上 = 只在连到这个网络时动手，避免在别的公共网络上误触发。
+LIBWIFI_SSID=""
 
 # 网络服务名，一般保持默认即可。查看方法：
 #     networksetup -listallnetworkservices
@@ -23,3 +24,7 @@ LIBWIFI_SERVICE="Wi-Fi"
 
 # 网卡名，留空自动探测（通常 en0）
 #LIBWIFI_INTERFACE="en0"
+
+# 可选：短信验证码门户用。一条会输出验证码到 stdout 的命令，
+# 详见 docs/sms-portals.md
+#LIBWIFI_CODE_CMD='cat ~/Library/Application\ Support/my-sms/last_code.txt'
